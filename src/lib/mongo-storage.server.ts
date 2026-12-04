@@ -1,10 +1,21 @@
 import { MongoClient, type Collection, type Document, type OptionalUnlessRequiredId } from 'mongodb';
+import { createSecureContext, getCACertificates } from 'node:tls';
+import atlasRootAuthorities from './mongodb-atlas-roots.pem?raw';
 
 type Row = { id: string; [key: string]: unknown };
 
 const uri = process.env['MONGODB_URI'];
 const dbName = process.env['MONGODB_DB'] || 'softtech_global';
 let clientPromise: Promise<MongoClient> | undefined;
+
+// Atlas certificates chain to Google Trust Services or Let's Encrypt. Add their
+// public root CAs explicitly while retaining the normal Node trust store. On
+// Windows development machines include the OS store too; Vercel's Linux
+// runtime must use its bundled store (its OpenSSL system-cert path is absent).
+const atlasRoots = atlasRootAuthorities.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
+const nodeAuthorities = getCACertificates('default');
+const systemAuthorities = process.env['VERCEL'] === '1' ? [] : getCACertificates('system');
+const mongoTlsContext = createSecureContext({ ca: [...new Set([...nodeAuthorities, ...systemAuthorities, ...atlasRoots])] });
 
 export const cloudStorageEnabled = Boolean(uri);
 export function assertStorageConfigured() {
@@ -16,7 +27,7 @@ export function assertStorageConfigured() {
 function mongoClient() {
   if (!uri) throw new Error('MONGODB_URI is required for deployed content storage.');
   if (!clientPromise) {
-    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 });
+    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000, secureContext: mongoTlsContext });
     clientPromise = client.connect();
   }
   return clientPromise;
