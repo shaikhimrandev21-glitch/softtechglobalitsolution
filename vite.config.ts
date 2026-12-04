@@ -16,7 +16,10 @@ for (const [key, value] of Object.entries(loadEnv("development", process.cwd(), 
 
 export default defineConfig({
   // Vercel functions need Node APIs (MongoDB driver, crypto, and local dev auth).
-  nitro: { preset: "vercel" },
+  nitro: {
+    preset: "vercel",
+    vercel: { functions: { runtime: "nodejs22.x" } },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
